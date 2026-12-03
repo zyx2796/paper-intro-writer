@@ -1,0 +1,19 @@
+resources:
+  - name: skill-entrypoint
+    path: ../SKILL.md
+    description: Primary Agent Skill specification for Introduction and Related Work writing (v2.0.0)
+  - name: pipeline-runner
+    path: ../scripts/run_pipeline.py
+    description: Unified deterministic CLI (start, inspect, finalize, selfcheck) requiring only Python >=3.8 stdlib
+  - name: material-ingestor
+    path: ../scripts/ingest_materials.py
+    description: Column-aware PDF/DOCX/BibTeX/plain-reference parser and contextual number indexer
+  - name: verifier-compiler
+    path: ../scripts/verify_and_compile.py
+    description: Contextual number-sentence binder, quote verifier, multi-style citation formatter, and 4-section compiler
+  - name: gate-selfchecker
+    path: ../scripts/selfcheck.py
+    description: 14-gate programmatic verifier enforcing contract completeness, anti-cliche, anti-laundry-list, and zero unverified claims
+  - name: ab-evaluator
+    path: ../scripts/evaluate_ab.py
+    description: Reproducible A/B evaluator comparing baseline freeform markdown against skill-compiled artifacts

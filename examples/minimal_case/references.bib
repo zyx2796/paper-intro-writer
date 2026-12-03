@@ -1,0 +1,31 @@
+@inproceedings{child2019sparse,
+  author = {Child, Rewon and Gray, Scott and Radford, Alec and Sutskever, Ilya},
+  title = {Generating Long Sequences with Sparse Transformers},
+  booktitle = {arXiv preprint},
+  year = {2019},
+  abstract = {Introduces factorized fixed-stride sparse attention patterns reducing complexity from quadratic to O(n sqrt(n)), but static stride positions cannot adapt dynamically to input-dependent long-range semantic dependencies.}
+}
+
+@article{beltagy2020longformer,
+  author = {Beltagy, Iz and Peters, Matthew E. and Cohan, Arman},
+  title = {Longformer: The Long-Document Transformer},
+  journal = {arXiv preprint},
+  year = {2020},
+  abstract = {Combines local sliding window attention with pre-selected task-specific global tokens for linear scaling, yet requires manual specification of global token positions and misses unflagged cross-paragraph interactions.}
+}
+
+@inproceedings{kitaev2020reformer,
+  author = {Kitaev, Nikita and Kaiser, Lukasz and Levskaya, Anselm},
+  title = {Reformer: The Efficient Transformer},
+  booktitle = {International Conference on Learning Representations},
+  year = {2020},
+  abstract = {Uses locality-sensitive hashing (LSH) to group similar queries and keys dynamically in O(n log n), but multi-round hashing and irregular gather-scatter memory access incur substantial latency overhead on GPUs.}
+}
+
+@article{roy2021routing,
+  author = {Roy, Aurko and Saffar, Mohammad and Vaswani, Ashish and Grangier, David},
+  title = {Efficient Content-Based Sparse Attention with Routing Transformers},
+  journal = {Transactions of the Association for Computational Linguistics},
+  year = {2021},
+  abstract = {Applies online k-means clustering over token representations for content-adaptive sparse routing, while centroid updates and token-level non-contiguous indexing limit wall-clock hardware speedup at moderate batch sizes.}
+}

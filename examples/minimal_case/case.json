@@ -1,0 +1,15 @@
+{
+  "case_id": "demo-minimal-sparse-attn-01",
+  "note": "EXAMPLE ONLY - Minimal synthetic interface demonstration, not a formal evaluation case.",
+  "language": "zh",
+  "citation_style": "ieee_numeric",
+  "output_contract": {
+    "case_id": {"type": "string"},
+    "status": {"type": "string"},
+    "introduction": {"type": "string"},
+    "related_work": {"type": "string"},
+    "references": {"type": "array"},
+    "change_records": {"type": "array"},
+    "uncertainty": {"type": "array"}
+  }
+}

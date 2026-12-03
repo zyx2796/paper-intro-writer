@@ -1,0 +1,105 @@
+{
+  "case_id": "TEMPLATE_CASE_ID",
+  "task_mode": "draft_new",
+  "title": "Introduction and Related Work",
+  "language": "zh",
+  "citation_style": "ieee_numeric",
+  "audience_and_genre": "同行评审学术期刊/会议论文正文",
+  "research_background": {
+    "domain_context": "交代具体研究领域、核心任务与关键科学/工程机制",
+    "concrete_problem_and_constraints": "指出真实场景下的具体技术瓶颈与边界约束（禁用空泛套话）",
+    "why_now_significance": "说明为何当前亟需解决该技术矛盾",
+    "prose": "在此撰写研究背景段落，使用 [@cite_key] 引用授信文献池中的条目。"
+  },
+  "related_work": {
+    "comparison_dimensions": [
+      "问题设定与先验假设",
+      "核心建模/实验路线",
+      "数据或工况依赖条件",
+      "主要局限性"
+    ],
+    "groups": [
+      {
+        "group_id": "G1",
+        "route_name": "路线一名称",
+        "grouping_rationale": "按建模机理或技术路线划分依据",
+        "cited_works": [
+          {
+            "cite_key": "replace_with_real_pool_key_1",
+            "core_finding": "准确转述原文核心结论",
+            "applicable_conditions": "该方法成立的前提或实验条件",
+            "limitation": "原文暴露或受限于假设的不足",
+            "source_anchor": "references.bib:1",
+            "source_quote": "Verbatim substring copied directly from extracted source text"
+          }
+        ],
+        "comparative_synthesis": "该路线内部的共性与取舍小结"
+      },
+      {
+        "group_id": "G2",
+        "route_name": "路线二名称",
+        "grouping_rationale": "与路线一形成方法学对照的另一主流路线",
+        "cited_works": [
+          {
+            "cite_key": "replace_with_real_pool_key_2",
+            "core_finding": "准确转述原文核心结论",
+            "applicable_conditions": "该方法成立的前提或实验条件",
+            "limitation": "原文暴露或受限于假设的不足",
+            "source_anchor": "references.bib:15",
+            "source_quote": "Verbatim substring copied directly from extracted source text"
+          }
+        ],
+        "comparative_synthesis": "该路线与路线一的横向对比取舍"
+      }
+    ],
+    "prose": "在此撰写按技术路线分组横向比较的相关工作正文（严禁逐篇摘要罗列），引用统一写 [@cite_key]。"
+  },
+  "research_gap": {
+    "gaps": [
+      {
+        "gap_id": "GAP1",
+        "derived_from_groups": ["G1", "G2"],
+        "derived_from_cite_keys": ["replace_with_real_pool_key_1", "replace_with_real_pool_key_2"],
+        "unresolved_bottleneck": "从上述已引路线的局限推导出的具体未解决问题",
+        "how_this_work_fills_gap": "本文方法如何针对性填补该缺口",
+        "basis_type": "evidence_backed"
+      }
+    ],
+    "prose": "在此撰写承上启下的研究空白与本文切入点段落。"
+  },
+  "contributions": {
+    "items": [
+      {
+        "contrib_id": "C1",
+        "statement": "具体、可核验的贡献条目一",
+        "internal_evidence_anchor": "paper_notes.md:0020 (Section 3, Table 1)",
+        "evidence_quote": "Verbatim substring from target paper material",
+        "scope_boundary": "明确声明适用条件范围，不夸大外推"
+      }
+    ],
+    "roadmap_closing": "可选的章节结构导览收尾句",
+    "prose": "在此撰写本文主要贡献总结段落（与正文方法、图表和实验结果一一对应）。"
+  },
+  "bilingual_translation": {
+    "enabled": false,
+    "secondary_language": "en",
+    "introduction_prose": "",
+    "related_work_prose": ""
+  },
+  "claims_and_citations": [
+    {
+      "claim_id": "CL1",
+      "section": "research_background",
+      "claim_text": "正文中出现的关键事实或定量指标声明",
+      "cite_keys": ["replace_with_real_pool_key_1"],
+      "numbers_used": [],
+      "source_anchor": "references.bib:1",
+      "source_quote": "Verbatim substring from source",
+      "status_hint": "verified"
+    }
+  ],
+  "change_records": [],
+  "uncertainty": [],
+  "human_confirm": [],
+  "contract_answers": {}
+}
