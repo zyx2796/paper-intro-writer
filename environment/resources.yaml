@@ -1,19 +1,70 @@
-resources:
-  - name: skill-entrypoint
-    path: ../SKILL.md
-    description: Primary Agent Skill specification for Introduction and Related Work writing (v2.0.0)
-  - name: pipeline-runner
-    path: ../scripts/run_pipeline.py
-    description: Unified deterministic CLI (start, inspect, finalize, selfcheck) requiring only Python >=3.8 stdlib
-  - name: material-ingestor
-    path: ../scripts/ingest_materials.py
-    description: Column-aware PDF/DOCX/BibTeX/plain-reference parser and contextual number indexer
-  - name: verifier-compiler
-    path: ../scripts/verify_and_compile.py
-    description: Contextual number-sentence binder, quote verifier, multi-style citation formatter, and 4-section compiler
-  - name: gate-selfchecker
-    path: ../scripts/selfcheck.py
-    description: 14-gate programmatic verifier enforcing contract completeness, anti-cliche, anti-laundry-list, and zero unverified claims
-  - name: ab-evaluator
-    path: ../scripts/evaluate_ab.py
-    description: Reproducible A/B evaluator comparing baseline freeform markdown against skill-compiled artifacts
+# Resource manifest for Harbor evaluation harness.
+# All paths are relative to this directory (environment/).
+schema: weekly-skill.resources/1
+
+skill:
+  name: weekly-skill
+  version: "2.0.0"
+  entrypoint: ../SKILL.md
+
+runtime:
+  python: ">=3.8"
+  required: []
+  recommended: []
+  optional: []
+
+files:
+  - path: ../GITHUB_URL.txt
+    kind: metadata
+  - path: ../README.md
+    kind: doc
+  - path: ../SKILL.md
+    kind: skill
+  - path: ../benchmarks/ab_evaluation_report.md
+    kind: benchmark
+  - path: ../benchmarks/adversarial_ab.json
+    kind: benchmark
+  - path: ../benchmarks/adversarial_evidence.md
+    kind: benchmark
+  - path: ../environment/resources.yaml
+    kind: asset
+  - path: ../examples/minimal_case/README_EXAMPLE.md
+    kind: example
+  - path: ../examples/minimal_case/case.json
+    kind: example
+  - path: ../examples/minimal_case/example_output_preview.md
+    kind: example
+  - path: ../examples/minimal_case/flawed_draft.md
+    kind: example
+  - path: ../examples/minimal_case/references.bib
+    kind: example
+  - path: ../examples/minimal_case/target_study_summary.md
+    kind: example
+  - path: ../examples/minimal_case/task.md
+    kind: example
+  - path: ../references/argumentation_and_citations.md
+    kind: doc
+  - path: ../references/baseline_failures_and_eval.md
+    kind: doc
+  - path: ../references/edge_cases_and_recovery.md
+    kind: doc
+  - path: ../references/fields_and_contract.md
+    kind: doc
+  - path: ../scripts/evaluate_ab.py
+    kind: cli
+  - path: ../scripts/ingest_materials.py
+    kind: cli
+  - path: ../scripts/run_pipeline.py
+    kind: cli
+  - path: ../scripts/selfcheck.py
+    kind: cli
+  - path: ../scripts/verify_and_compile.py
+    kind: cli
+  - path: ../templates/author_review_checklist.md
+    kind: asset
+  - path: ../templates/writing_plan_template.json
+    kind: asset
+
+assets:
+  binary: []
+  note: All bundled files are UTF-8 text; zero binary assets shipped.
