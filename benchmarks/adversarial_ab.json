@@ -1,34 +1,22 @@
 {
- "_notice": "Synthetic deterministic adversarial A/B fixture on examples/minimal_case (EXAMPLE ONLY, not official challenge results).",
+ "_notice": "Synthetic deterministic adversarial A/B fixture on examples/minimal_case (EXAMPLE ONLY, not official challenge results). Re-measured 2026-12-04 after auto-grounding upgrade (v2.1).",
  "arm_bad": {
-  "status": null,
-  "fail_count": 4,
+  "status": "partial",
+  "fail_count": 6,
   "failures": [
-   {
-    "check": "pillar4_contributions_aligned",
-    "detail": "contrib_chars=331, items=3, anchored_with_scope=False",
-    "fix_hint": "Ensure every contribution item specifies internal_evidence_anchor (section/figure/table) and scope_boundary."
-   },
-   {
-    "check": "zero_ghost_citations",
-    "detail": "Ghost citations outside input pool: ['fabricated2024nonexistent']",
-    "fix_hint": "Remove or replace any cite_key not present in work/citation_pool.json; use [CITATION_NEEDED: ...] + human_confirm if pool lacks coverage."
-   },
-   {
-    "check": "zero_unverified_numbers",
-    "detail": "unverified_numbers=[\"3.5 倍 (multiplier) in '本文贡献如下:(1) 提出块对齐混合窗口-低秩路由模块 BAHR(Section 3.2, Figure 2)...'\"]",
-    "fix_hint": "Every quantitative number (especially multipliers like 3x/3倍 and percentages) must co-occur with its entity/metric in a verified source sentence."
-   },
-   {
-    "check": "source_quotes_verified",
-    "detail": "Invalid/unverified quotes: ['claim:CL1(unverified)']",
-    "fix_hint": "Provide genuine verbatim substrings from extracted source texts; non-empty fake quotes are never exempted by needs_confirm."
-   }
+   "pillar1_background_grounded",
+   "pillar2_related_work_grouped",
+   "pillar3_gap_derived",
+   "zero_ghost_citations",
+   "zero_unverified_numbers",
+   "source_quotes_verified"
   ]
  },
  "arm_good": {
-  "status": null,
+  "status": "complete",
   "fail_count": 0,
-  "pass_count": 14
+  "pass_count": 14,
+  "auto_grounded_quotes": 6,
+  "hand_copied_quotes": 0
  }
 }

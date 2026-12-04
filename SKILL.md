@@ -1,7 +1,7 @@
 ---
 name: weekly-skill
 description: >-
-  围绕真实科研材料完成可核验的「引言与相关工作（Introduction & Related Work）」起草、改写、结构重组、补引用与贡献核对（v2.0）。
+  围绕真实科研材料完成可核验的「引言与相关工作（Introduction & Related Work）」起草、改写、结构重组、补引用与贡献核对（v2.1）。
   当用户或评测任务要求：写引言、写相关工作、引言与相关工作联合写作或改稿、按技术路线分组比较文献、从文献局限推导研究空白（Research Gap）、
   核对本文贡献与图表实验对齐、补充或规范文内引用（IEEE/GB-T 7714/APA/LaTeX BibTeX）、中英双语引言写作、
   draft/revise Introduction and Related Work、literature grouping、citation grounding 时触发。
@@ -10,16 +10,17 @@ description: >-
   严禁编造池外文献、夸大倍数/百分比或滥用免检锚点，材料缺口、转述层边界与冲突一律显式标注。纯全文翻译、纯语法润色、纯数值计算复现任务不触发本技能。
 ---
 
-# intro-related-work-writer — 证据锚定的引言与相关工作写作（v2.0）
+# intro-related-work-writer — 证据锚定的引言与相关工作写作（v2.1）
 
 将零散的论文底稿、实验图表与候选文献库组织成**立得住、分得清、说得实、对得上**的可发表级「引言与相关工作」，同时为每一条论断、定量数字、引用题录和改稿保留可独立复核的证据链。
 
-| 核心底线 | 解决的基础 Agent 典型通病 | v2.0 确定性落地与门禁机制 |
+| 核心底线 | 解决的基础 Agent 典型通病 | v2.1 确定性落地与门禁机制 |
 |---|---|---|
 | **立得住**（研究背景） | “近年来受到广泛关注/随着科技飞速发展”等空转套话 | 强制三层递进（领域脉络 → 具体场景与技术约束 → 当下迫切性）；正则黑名单命中即判 `fail` |
 | **分得清**（相关工作） | `[1]提出了…` / `张三等人提出了…` / `前人提出了…` 等流水账拼接 | 先建 `comparison_dimensions` 与 ≥2 路线组横向对比取舍；内置 5 类中英句列流水账检测器，命中直接阻断通过 |
 | **说得实**（研究空白） | 空白与前文脱节，或指向不存在的组号/未讨论文献 | 每条 `GAP` 强制校验引用完整性（`derived_from_groups` 必须存在于 `groups[].group_id`，`derived_from_cite_keys` 必须已在相关工作讨论） |
 | **对得上**（贡献与引用） | 贡献把“显著提升”夸大为“提升3倍”、题录未拆解、假引文靠免检锚点绕过 | **上下文语义数字绑定**（数值+倍数/百分比类型+同句实体关键词共现校验）+ 多体裁参考文献字段拆解 + 封堵非空假引文 `needs_confirm` 免检 |
+| **省得出**（评测预算友好） | 手抄逐字引文在 64 轮/900s 预算下超时失败、结构化字段重复劳动 | **自动引文定位 auto-grounding**：管线在权威语料按作者/年份/标题检索 verbatim 原句并标注 `file:line` 锚点（`uncertainty` 留痕 `replaced_unverified_input`）；分组/空白/贡献缺项时确定性结构回填与段落合成，agent 只写 prose 与轻量结构化字段 |
 
 ---
 
@@ -66,14 +67,16 @@ python3 -B "$SKILL_DIR/scripts/run_pipeline.py" inspect --work /app/work --keywo
 
 ### Step 3：填充结构化写作方案 `/app/work/writing_plan.json`
 
-按照 `references/fields_and_contract.md` 与 `references/argumentation_and_citations.md` 填写 `/app/work/writing_plan.json`：
+按照 `references/fields_and_contract.md` 与 `references/argumentation_and_citations.md` 填写 `/app/work/writing_plan.json`（**写作优先，行政从简——预算内把时间花在四节文稿质量上**）：
+- **无需手抄任何逐字引文**：`finalize` 的 auto-grounding 会在权威语料中自动定位 verbatim 原句并标注锚点；你只需给出 `cite_key`、核心结论转述、适用条件与局限。agent 提供的引文若核验失败会被自动替换为真引文并在 `uncertainty` 留痕。
 - **文内引用统一写 `[@cite_key]`**（多篇连引写 `[@key1; @key2]`），编译器自动按目标体裁重排编号并生成结构化题录。
 - **四部分齐全且在成稿中显式独立成节**：
   1. `research_background`（渲染为 `1.1 研究背景`）：领域脉络 → 具体瓶颈约束 → 当下迫切性，零套话。
   2. `related_work`（渲染为 `2 相关工作`）：确立 ≥3 个比较维度，划分 ≥2 条技术路线组，段内使用对比连接词（`相比/然而/受限于/whereas/however`）横向分析取舍，严禁连续 3 句以上单篇摘要平铺。
   3. `research_gap`（渲染为 `3 研究空白与切入点`）：每条 `GAP` 必须引用真实存在的 `G*` 组号与前文已讨论的 `cite_key` 局限，明确本文填补路径。
   4. `contributions`（渲染为 `4 本文主要贡献`）：每条贡献绑定内部章节/图表锚点与 `scope_boundary`；**严禁将定性描述（如 `significantly increased`）擅自量化为具体倍数或百分比**。
-- **初稿改写必填 `change_records`**；`case.json` 自定义契约字段填入 `contract_answers`。
+- **初稿改写必填 `change_records`**；`case.json` 自定义契约字段填入 `contract_answers`（未填字段编译器会从成稿自动回填）。
+- **保底机制**：某节 prose 缺失但结构化字段完整时编译器确定性合成该段；分组缺失时从 prose 引用键回填 `GAUTO*` 组（`auto_derived` 标记）——这些保底救不了写作质量本身，四段 prose 仍应由你认真撰写。
 
 ### Step 4：上下文核验编译与 14 项硬门禁自检
 
@@ -82,7 +85,8 @@ python3 -B "$SKILL_DIR/scripts/run_pipeline.py" finalize \
   --case /input/case.json --work /app/work --out /app/output
 ```
 
-- 检查终端返回的 `selfcheck_passed` 与 `fail_count`：若退出码为 `2`，按 `failed_checks` 中的 `fix_hint` 逐条修正 `writing_plan.json` 并重跑 `finalize`，直至 `fail_count == 0`。
+- 检查终端返回的 `selfcheck_passed` 与 `fail_count`：若退出码为 `2`，按 `failed_checks` 中的 `fix_hint` 逐条修正 `writing_plan.json` 并重跑 `finalize`，直至 `fail_count == 0`（通常只需 1 次迭代）。
+- 交付前快速核对 `result.json`：`status` 应为 `complete`；`uncertainty` 中的 `auto_grounded_quote` 条目记录了自动定位/替换的引文；`contract_coverage` 确认 `output_contract` 无遗漏字段。
 
 ---
 

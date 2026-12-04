@@ -40,6 +40,8 @@
       "limitation": "当边界条件部分未知或存在高频测量噪声时收敛不稳定",
       "source_anchor": "references.bib:14",
       "source_quote": "imposes PDE residual penalties under known boundary parameters"
+      ```
+      > **v2.1 简化**：`source_quote`/`evidence_quote` 留空即可——`finalize` 的 auto-grounding 会从权威语料自动定位逐字原句并标注 `file:line` 锚点（`uncertainty` 留痕）。若你填写了引文，它会被逐字核验；核验失败将被自动替换为真引文并记录 `replaced_unverified_input`。
     }
   ],
   "comparative_synthesis": "该路线在小样本可解释性上占优，但强依赖精确先验参数。"

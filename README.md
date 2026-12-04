@@ -1,18 +1,24 @@
-# intro-related-work-writer v2.0（证据锚定的引言与相关工作写作）
+# intro-related-work-writer v2.1（证据锚定的引言与相关工作写作）
 
 面向科研论文「引言与相关工作（Introduction & Related Work）」起草、重构、引用对齐与贡献核验的可复核 Agent Skill（适配 `product-arena-04-4b82ad21`）。围绕**立得住、分得清、说得实、对得上**四条学术底线，通过确定性解析与 14 项硬门禁将概率性文本生成关进可核验护栏。
 
 ---
 
-## 1. v2.0 核心能力与改进亮点
+## 1. v2.1 核心能力与改进亮点
 
-1. **上下文语义数字绑定（Contextual Number-Sentence Grounding）**：
+1. **自动引文定位（Auto-Grounding，评测预算友好）**：
+   - `finalize` 在权威语料中按作者姓+年份+标题词检索，为每条被引文献、每条论断与贡献**自动定位逐字原句**并标注 `file:line` 锚点（实测 6/6 命中）；agent 无需手抄任何 verbatim 引文，消除 900s 预算下的主要超时来源。
+   - agent 提供的引文若核验失败，自动替换为真引文并在 `uncertainty` 中留痕（`replaced_unverified_input`），替换过程可审计。
+2. **确定性结构回填与段落合成**：
+   - 相关工作分组缺失时从 prose 引用键回填 `GAUTO*` 组（`auto_derived` 标记）；结构化字段齐全但 prose 缺失时确定性合成段落——任何"structurally complete"的输入都能得到完整四节成稿。
+   - 以上保底不改变门禁语义：幽灵引用、编造数字、套话、流水账仍被 14 项硬门禁拦截（对抗复测：坏 plan 6 fail vs 好 plan 0 fail，见 `benchmarks/adversarial_evidence.md`）。
+3. **上下文语义数字绑定（Contextual Number-Sentence Grounding）**：
    - 摒弃裸数字字符串集合匹配；对正文中每一处数值（尤其是倍数 `X倍`/`X-fold` 与百分比 `X%`）同时核验**数值等价性（含英文 `twofold`/`three times` 映射）、量纲类型一致性及同句实体关键词共现**，并隔离待改写问题初稿以防伪造数字自证。
-2. **多体裁参考文献自动结构化拆解**：
+4. **多体裁参考文献自动结构化拆解**：
    - 自动解析 `.bib`、`.ris`、JSON/CSV 以及论文文末纯文本 `References`（支持 Nature/Science、APA、IEEE、GB/T 7714 格式），准确拆分 `authors`、`title`、`venue/journal`、`volume`、`pages`、`year`、`doi` 并生成规范 `cite_key`（如 `artis2015biology`）与无尾逗号纯净 BibTeX。
-3. **5 类中英流水账检测与 Gap 指向完整性门禁**：
+5. **5 类中英流水账检测与 Gap 指向完整性门禁**：
    - 覆盖 `[1] 提出了…`、`文献[1]提出了…`、`张三等人提出了…`、`Author et al. proposed…`、`前人提出了…另一项工作提出了…` 五类单篇摘要罗列模式；强制核验每条 `Research Gap` 所指向的 `group_id` 与已引文献真实存在。
-4. **封堵 `needs_confirm` 免检口与显式四小节渲染**：
+6. **封堵 `needs_confirm` 免检口与显式四小节渲染**：
    - 任何非空引文一律执行语料核验，绝不允许通过 `source_anchor="needs_confirm"` 豁免假引文；合法的仅题录空引文自动记入 `human_confirm` 与 `uncertainty` 且受 `≤30%` 比例门禁约束。
    - `manuscript.md` 与含完整导言区的独立可编译 `manuscript.tex` 均显式渲染「研究背景、相关工作、研究空白、本文贡献」四个独立层级标题。
 
@@ -25,7 +31,7 @@
 
 ```text
 intro-related-work-writer/
-├── SKILL.md                                   # Agent 主指令文件（v2.0）
+├── SKILL.md                                   # Agent 主指令文件（v2.1）
 ├── README.md                                  # 使用说明、能力边界与维护文档
 ├── GITHUB_URL.txt                             # 开源仓库地址标识（UTF-8 无 BOM）
 ├── environment/

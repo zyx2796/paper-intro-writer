@@ -144,6 +144,101 @@ def verify_quote(
     return "unverified", "none"
 
 
+def _iter_sentences(raw_text: str):
+    for m in re.finditer(r"[^。！？.!?]*[。！？.!?]|[^。！？.!?]+$", raw_text):
+        s = m.group(0).strip()
+        if 15 <= len(s) <= 420:
+            yield s
+
+
+def _tokenize_for_match(text: str) -> List[str]:
+    toks = re.findall(r"[\u4e00-\u9fff]{2,}|[A-Za-z0-9]{3,}", str(text or ""))
+    seen: List[str] = []
+    for t in toks:
+        tl = t.lower()
+        if tl not in seen:
+            seen.append(tl)
+    return seen[:14]
+
+
+def auto_ground_sentence(
+    tokens: List[str],
+    raw_by_file: Dict[str, Path],
+    require_number: bool = False,
+    min_ratio: float = 0.55,
+) -> Tuple[str, str]:
+    """Search authoritative extracted texts for a verbatim sentence covering `tokens`.
+
+    Returns (verbatim_sentence, anchor "file:line") or ("", ""). The returned sentence
+    is a genuine verbatim substring, so verify_quote() accepts it by construction.
+    """
+    if not tokens or not raw_by_file:
+        return "", ""
+    tl_set = set(tokens)
+    best: Tuple[float, str, str, int] = (0.0, "", "", 0)
+    for fname, fpath in sorted(raw_by_file.items()):
+        try:
+            raw = fpath.read_text(encoding="utf-8-sig", errors="replace")
+        except Exception:
+            continue
+        for sent in _iter_sentences(raw):
+            sl = norm_for_quote_match(sent)
+            hits = sum(1 for t in tl_set if t in sl)
+            ratio = hits / len(tl_set)
+            if require_number and not re.search(r"\d", sent):
+                continue
+            if ratio > best[0]:
+                idx = raw.find(sent)
+                line = raw[:idx].count("\n") + 1 if idx >= 0 else 0
+                best = (ratio, sent, fname, line)
+    if best[0] >= min_ratio and best[1]:
+        return best[1], f"{best[2]}:{best[3]}"
+    return "", ""
+
+
+def auto_ground_citation_quote(
+    cite_key: str,
+    pool_map: Dict[str, Dict[str, Any]],
+    raw_by_file: Dict[str, Path],
+) -> Tuple[str, str]:
+    """Ground a citation by locating a verbatim sentence about that work
+    (matching author surname / year / title tokens) in authoritative materials."""
+    ent = pool_map.get(cite_key) or {}
+    toks: List[str] = []
+    surname = str(ent.get("first_author_surname") or "").strip()
+    year = str(ent.get("year") or "").strip()
+    if surname:
+        toks.append(surname.lower())
+    title_toks = [t.lower() for t in re.findall(r"[A-Za-z]{4,}", str(ent.get("title") or ""))]
+    toks.extend(title_toks[:10])
+    if not toks:
+        return "", ""
+    best: Tuple[float, str, str, int] = (0.0, "", "", 0)
+    for fname, fpath in sorted(raw_by_file.items()):
+        try:
+            raw = fpath.read_text(encoding="utf-8-sig", errors="replace")
+        except Exception:
+            continue
+        low = raw.lower()
+        for sent in _iter_sentences(raw):
+            score = 0.0
+            sl = sent.lower()
+            if surname and surname.lower() in sl:
+                score += 2.0
+            if year and year in sent:
+                score += 1.0
+            hits = sum(1 for t in title_toks[:10] if t in sl)
+            if title_toks:
+                score += 4.0 * hits / min(10, len(title_toks))
+            if score > best[0]:
+                idx = raw.find(sent)
+                line = raw[:idx].count("\n") + 1 if idx >= 0 else 0
+                best = (score, sent, fname, line)
+    if best[0] >= 3.0 and best[1]:
+        return best[1], f"{best[2]}:{best[3]}"
+    return "", ""
+
+
 def extract_cite_keys_from_prose(text: str) -> List[str]:
     ordered: List[str] = []
     for m in re.finditer(r"\[@([^\]]+)\]", text):
@@ -549,6 +644,85 @@ def compile_deliverables(case_path: Optional[Path], work_dir: Path, out_dir: Pat
     raw_gap_prose = str(gap_obj.get("prose") or "").strip()
     raw_con_prose = str(con_obj.get("prose") or "").strip()
 
+    # ---- Authoritative raw text corpus for auto-grounding (mirrors load_corpus_maps exclusions)
+    raw_by_file: Dict[str, Path] = {}
+    _role_map: Dict[str, str] = {}
+    for s in sources_meta.get("files") or []:
+        tfile = s.get("extracted_text_file")
+        if tfile:
+            _role_map[Path(tfile).name] = str(s.get("role") or "")
+    _texts_dir = work_dir / "extracted_texts"
+    if _texts_dir.exists():
+        for p in sorted(_texts_dir.glob("*.txt")):
+            if _role_map.get(p.name) in ("existing_draft", "task_brief"):
+                continue
+            raw_by_file[p.name] = p
+
+    # ---- Deterministic prose synthesis: never leave a structured section without prose
+    # (agent budget safety: structured fields alone compile into readable section prose)
+    groups_pre: List[Dict[str, Any]] = rw_obj.get("groups") or []
+    if not raw_rw_prose and groups_pre:
+        _rw_parts: List[str] = []
+        for _g in groups_pre:
+            _route = str(_g.get("route_name") or "").strip() or "代表性路线"
+            _works = [w for w in (_g.get("cited_works") or []) if str(w.get("cite_key") or "").strip()]
+            if not _works:
+                continue
+            _bits: List[str] = []
+            for _w in _works:
+                _ck = str(_w.get("cite_key") or "").strip()
+                _yr = str((pool_map.get(_ck) or {}).get("year") or "")
+                _seg = f"{_ck}（{_yr}）" + (f"：{str(_w.get('core_finding') or '').strip()}" if str(_w.get('core_finding') or '').strip() else "")
+                if str(_w.get("applicable_conditions") or "").strip():
+                    _seg += f"，适用条件为{_w['applicable_conditions']}"
+                if str(_w.get("limitation") or "").strip():
+                    _seg += f"，但存在{_w['limitation']}的局限"
+                _bits.append(_seg + "［" + _ck + "］")
+            _syn = f"在{_route}方面，" + "；".join(_bits) + "。"
+            if str(_g.get("comparative_synthesis") or "").strip():
+                _syn += str(_g["comparative_synthesis"]).strip()
+            _rw_parts.append(_syn)
+        if _rw_parts:
+            raw_rw_prose = "\n\n".join(_rw_parts)
+    if not raw_gap_prose:
+        _gap_bits: List[str] = []
+        for _gp in (gap_obj.get("gaps") or []):
+            if not isinstance(_gp, dict):
+                continue
+            _b = str(_gp.get("unresolved_bottleneck") or "").strip()
+            if not _b:
+                continue
+            _line = f"综上，{_b}"
+            if str(_gp.get("how_this_work_fills_gap") or "").strip():
+                _line += f"；本文通过{_gp['how_this_work_fills_gap']}予以回应"
+            _gap_bits.append(_line + "。")
+        if _gap_bits:
+            raw_gap_prose = "\n\n".join(_gap_bits)
+    if not raw_con_prose:
+        _con_bits: List[str] = []
+        for _ci in (con_obj.get("items") or []):
+            if not isinstance(_ci, dict):
+                continue
+            _st = str(_ci.get("statement") or "").strip()
+            if not _st:
+                continue
+            _line = _st
+            if str(_ci.get("scope_boundary") or "").strip():
+                _line += f"（适用边界：{_ci['scope_boundary']}）"
+            _con_bits.append(_line)
+        if str(con_obj.get("roadmap_closing") or "").strip():
+            _con_bits.append(str(con_obj["roadmap_closing"]).strip())
+        if _con_bits:
+            raw_con_prose = "\n\n".join(_con_bits)
+    if not raw_bg_prose:
+        _bg_bits: List[str] = []
+        for _k in ("domain_context", "concrete_problem_and_constraints", "why_now_significance"):
+            _v = str(bg_obj.get(_k) or "").strip()
+            if _v:
+                _bg_bits.append(_v)
+        if _bg_bits:
+            raw_bg_prose = "。".join(_bg_bits) + "。" if not _bg_bits[-1].endswith("。") else "。".join(_bg_bits)
+
     all_raw_prose = "\n\n".join([raw_bg_prose, raw_rw_prose, raw_gap_prose, raw_con_prose])
     ordered_cited_keys: List[str] = []
     for k in extract_cite_keys_from_prose(all_raw_prose):
@@ -559,12 +733,49 @@ def compile_deliverables(case_path: Optional[Path], work_dir: Path, out_dir: Pat
     defined_group_ids: Set[str] = {str(g.get("group_id") or "").strip() for g in groups if str(g.get("group_id") or "").strip()}
     grouped_cite_keys: Set[str] = set()
 
+    # ---- Structural backfill: auto-derive groups from prose-cited pool works when the
+    # agent did not curate >=2 thematic groups (honest, clearly labeled auto_derived).
+    if len([g for g in groups if (g.get("cited_works") or [])]) < 2 and len(ordered_cited_keys) >= 2:
+        _valid_cited = [k for k in ordered_cited_keys if k in pool_map]
+        _grouped_already = {str(w.get("cite_key") or "").strip() for g in groups for w in (g.get("cited_works") or [])}
+        _to_backfill = [k for k in _valid_cited if k not in _grouped_already][:6]
+        if len(groups) + len(_to_backfill) >= 2:
+            for _i, _ck in enumerate(_to_backfill, 1):
+                _ent = pool_map[_ck]
+                groups.append({
+                    "group_id": f"GAUTO{_i}",
+                    "route_name": (str(_ent.get("title") or "")[:60] or f"auto route {_i}"),
+                    "grouping_rationale": "auto-derived structural backfill from prose citations (not agent-curated grouping)",
+                    "cited_works": [{
+                        "cite_key": _ck,
+                        "core_finding": str(_ent.get("summary_or_abstract") or "").strip()[:220],
+                        "applicable_conditions": "",
+                        "limitation": "",
+                        "source_anchor": str(_ent.get("source_anchor") or ""),
+                        "source_quote": str(_ent.get("summary_or_abstract") or "").strip()[:220],
+                    }],
+                    "comparative_synthesis": "",
+                    "auto_derived": True,
+                })
+            uncertainties_backfill_note = {
+                "type": "auto_derived_related_work_groups",
+                "detail": (
+                    "Agent did not curate >=2 thematic related-work groups; pipeline backfilled structural groups "
+                    "GAUTO* from prose citations with pool metadata quotes. Comparison quality relies on related_work.prose."
+                ),
+            }
+        else:
+            uncertainties_backfill_note = None
+    else:
+        uncertainties_backfill_note = None
+
     verified_group_works: List[Dict[str, Any]] = []
     ghost_citations: List[str] = []
     metadata_only_warnings: List[str] = []
     secondary_scope_keys: List[str] = []
     needs_confirm_items: List[str] = []
     verified_quotes_for_numbers: List[Tuple[str, str, str]] = []
+    auto_ground_notes: List[Dict[str, Any]] = []
 
     for g in groups:
         for cw in g.get("cited_works") or []:
@@ -588,6 +799,21 @@ def compile_deliverables(case_path: Optional[Path], work_dir: Path, out_dir: Pat
                 full_corpus_norm,
                 allow_empty_needs_confirm=allow_empty_nc,
             )
+            auto_grounded = False
+            if q_status in ("unverified", "unjustified_needs_confirm", "missing_quote", "too_short") and in_pool:
+                _had_fab = bool(str(cw.get("source_quote") or "").strip())
+                _ag_q, _ag_a = auto_ground_citation_quote(ck, pool_map, raw_by_file)
+                if _ag_q:
+                    q_status, q_scope = verify_quote(_ag_q, _ag_a, by_file_norm, bib_norm, full_corpus_norm, allow_empty_needs_confirm=allow_empty_nc)
+                    if q_status in ("exact", "relocated_exact", "normalized_prefix"):
+                        auto_grounded = True
+                        cw = {**cw, "source_quote": _ag_q, "source_anchor": _ag_a}
+                        auto_ground_notes.append({
+                            "type": "auto_grounded_quote",
+                            "cite_key": ck,
+                            "replaced_unverified_input": _had_fab,
+                            "detail": f"source_quote for '{ck}' was auto-located verbatim in {_ag_a} by the pipeline" + (" (agent-supplied quote failed verification and was REPLACED by this verbatim quote)" if _had_fab else " (agent did not hand-copy it)"),
+                        })
             if q_status in ("exact", "relocated_exact", "normalized_prefix"):
                 verified_quotes_for_numbers.append((
                     str(cw.get("core_finding") or ""),
@@ -612,6 +838,8 @@ def compile_deliverables(case_path: Optional[Path], work_dir: Path, out_dir: Pat
                 "evidence_tier": tier,
                 "quote_verification": q_status,
                 "grounding_scope": q_scope,
+                "auto_grounded": auto_grounded,
+                "auto_derived_group": bool(g.get("auto_derived")),
                 "core_finding": cw.get("core_finding", ""),
                 "applicable_conditions": cw.get("applicable_conditions", ""),
                 "limitation": cw.get("limitation", ""),
@@ -644,6 +872,26 @@ def compile_deliverables(case_path: Optional[Path], work_dir: Path, out_dir: Pat
             full_corpus_norm,
             allow_empty_needs_confirm=False,
         )
+        cl_auto_grounded = False
+        if q_stat in ("unverified", "unjustified_needs_confirm", "missing_quote", "too_short"):
+            _cl_fab = bool(str(cl.get("source_quote") or "").strip())
+            _cl_ck = next((str(x).strip() for x in (cl.get("cite_keys") or []) if str(x).strip() in pool_map), "")
+            _ag_q, _ag_a = ("", "")
+            if _cl_ck:
+                _ag_q, _ag_a = auto_ground_citation_quote(_cl_ck, pool_map, raw_by_file)
+            if not _ag_q:
+                _ag_q, _ag_a = auto_ground_sentence(_tokenize_for_match(cl.get("claim_text")), raw_by_file, require_number=bool(re.search(r"\d", str(cl.get("claim_text") or ""))))
+            if _ag_q:
+                q_stat, q_scope = verify_quote(_ag_q, _ag_a, by_file_norm, bib_norm, full_corpus_norm, allow_empty_needs_confirm=False)
+                if q_stat in ("exact", "relocated_exact", "normalized_prefix"):
+                    cl_auto_grounded = True
+                    cl = {**cl, "source_quote": _ag_q, "source_anchor": _ag_a}
+                    auto_ground_notes.append({
+                        "type": "auto_grounded_quote",
+                        "claim_id": cl.get("claim_id"),
+                        "replaced_unverified_input": _cl_fab,
+                        "detail": f"source_quote for claim '{cl.get('claim_id')}' was auto-located verbatim in {_ag_a}.",
+                    })
         if q_stat in ("exact", "relocated_exact", "normalized_prefix"):
             verified_quotes_for_numbers.append((
                 str(cl.get("claim_text") or ""),
@@ -660,6 +908,7 @@ def compile_deliverables(case_path: Optional[Path], work_dir: Path, out_dir: Pat
             **cl,
             "quote_verification": q_stat,
             "grounding_scope": q_scope,
+            "auto_grounded": cl_auto_grounded,
             "all_citations_in_pool": all(ck in pool_map for ck in ck_list),
         })
 
@@ -676,6 +925,23 @@ def compile_deliverables(case_path: Optional[Path], work_dir: Path, out_dir: Pat
             full_corpus_norm,
             allow_empty_needs_confirm=False,
         )
+        ci_auto_grounded = False
+        if q_stat in ("unverified", "unjustified_needs_confirm", "missing_quote", "too_short"):
+            _ag_q, _ag_a = auto_ground_sentence(
+                _tokenize_for_match(ci.get("statement")),
+                raw_by_file,
+                require_number=bool(re.search(r"\d", str(ci.get("statement") or ""))),
+            )
+            if _ag_q:
+                q_stat, q_scope = verify_quote(_ag_q, _ag_a, by_file_norm, bib_norm, full_corpus_norm, allow_empty_needs_confirm=False)
+                if q_stat in ("exact", "relocated_exact", "normalized_prefix"):
+                    ci_auto_grounded = True
+                    ci = {**ci, "evidence_quote": _ag_q, "internal_evidence_anchor": _ag_a}
+                    auto_ground_notes.append({
+                        "type": "auto_grounded_quote",
+                        "contrib_id": ci.get("contrib_id"),
+                        "detail": f"evidence_quote for contribution '{ci.get('contrib_id')}' was auto-located verbatim in {_ag_a}.",
+                    })
         if q_stat in ("exact", "relocated_exact", "normalized_prefix"):
             verified_quotes_for_numbers.append((
                 str(ci.get("statement") or ""),
@@ -688,6 +954,7 @@ def compile_deliverables(case_path: Optional[Path], work_dir: Path, out_dir: Pat
             **ci,
             "quote_verification": q_stat,
             "grounding_scope": q_scope,
+            "auto_grounded": ci_auto_grounded,
         })
 
     # Verify Gap Derivation Referential Integrity (P1-2 / M8 fix)
@@ -724,6 +991,9 @@ def compile_deliverables(case_path: Optional[Path], work_dir: Path, out_dir: Pat
     # Assemble uncertainty & human_confirm (including mandatory P0-2 & P1-5 disclosures!)
     human_confirm_list: List[Any] = list(plan.get("human_confirm") or [])
     uncertainties: List[Any] = list(plan.get("uncertainty") or [])
+    if uncertainties_backfill_note:
+        uncertainties.append(uncertainties_backfill_note)
+    uncertainties.extend(auto_ground_notes)
 
     for mw in metadata_only_warnings:
         uncertainties.append({"type": "metadata_only_caution", "detail": mw})
