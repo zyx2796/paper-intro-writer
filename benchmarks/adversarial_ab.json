@@ -1,22 +1,60 @@
 {
- "_notice": "Synthetic deterministic adversarial A/B fixture on examples/minimal_case (EXAMPLE ONLY, not official challenge results). Re-measured 2026-12-04 after auto-grounding upgrade (v2.1).",
+ "_notice": "Synthetic deterministic A/B fixture on examples/minimal_case (EXAMPLE ONLY, not official challenge results). v3.0 re-measured 2026-12-04: prose-first lite path (A), full structured path (B), adversarial bad plan (C), malformed-type plan (D).",
  "arm_bad": {
-  "status": "partial",
-  "fail_count": 6,
-  "failures": [
+  "result_status": "partial",
+  "selfcheck_fail": 5,
+  "fails": [
    "pillar1_background_grounded",
    "pillar2_related_work_grouped",
    "pillar3_gap_derived",
    "zero_ghost_citations",
-   "zero_unverified_numbers",
-   "source_quotes_verified"
-  ]
+   "zero_unverified_numbers"
+  ],
+  "auto_notes": 4
  },
  "arm_good": {
-  "status": "complete",
-  "fail_count": 0,
-  "pass_count": 14,
-  "auto_grounded_quotes": 6,
-  "hand_copied_quotes": 0
+  "result_status": "complete",
+  "selfcheck_fail": 0,
+  "fails": [],
+  "auto_notes": 5
+ },
+ "scenarios_v3": {
+  "A_lite": {
+   "result_status": "complete",
+   "selfcheck_fail": 0,
+   "fails": [],
+   "auto_notes": 5
+  },
+  "B_full": {
+   "result_status": "complete",
+   "selfcheck_fail": 0,
+   "fails": [],
+   "auto_notes": 6
+  },
+  "C_bad": {
+   "result_status": "partial",
+   "selfcheck_fail": 5,
+   "fails": [
+    "pillar1_background_grounded",
+    "pillar2_related_work_grouped",
+    "pillar3_gap_derived",
+    "zero_ghost_citations",
+    "zero_unverified_numbers"
+   ],
+   "auto_notes": 4
+  },
+  "D_malformed": {
+   "result_status": "partial",
+   "selfcheck_fail": 6,
+   "fails": [
+    "output_contract_complete",
+    "pillar1_background_grounded",
+    "pillar2_related_work_grouped",
+    "pillar3_gap_derived",
+    "pillar4_contributions_aligned",
+    "zero_unverified_numbers"
+   ],
+   "auto_notes": 0
+  }
  }
 }

@@ -94,7 +94,57 @@ def main() -> int:
     if args.cmd == "inspect":
         return run_inspect(args.work, args.file, args.keyword, args.max_chars, args.citations)
     if args.cmd == "finalize":
-        res = compile_deliverables(args.case, args.work, args.out)
+        try:
+            res = compile_deliverables(args.case, args.work, args.out)
+        except Exception as exc:  # last-resort guard: never leave the harness without a result.json
+            import traceback
+            _err = f"{type(exc).__name__}: {exc}"
+            _tb = traceback.format_exc(limit=6)
+            try:
+                _case_obj = {}
+                if args.case and args.case.exists():
+                    try:
+                        _case_obj = json.loads(args.case.read_text(encoding="utf-8-sig", errors="replace"))
+                    except Exception:
+                        _case_obj = {}
+                _cid = str(_case_obj.get("case_id") or "case_unknown")
+                _contract = _case_obj.get("output_contract")
+                _fallback = {
+                    "case_id": _cid,
+                    "status": "partial",
+                    "status_reason": (
+                        "Deterministic compilation raised an unexpected error after the start stage; "
+                        "the start-stage partial deliverables remain on disk and are honest. Agent should fix "
+                        "writing_plan.json (or hand-write result.json per the output contract) and re-run finalize."
+                    ),
+                    "introduction": "",
+                    "related_work": "",
+                    "references": [],
+                    "change_records": [],
+                    "uncertainty": [
+                        {"type": "compiler_error", "detail": _err, "traceback_tail": _tb[-1200:]},
+                        {"type": "material_gap", "detail": "Full four-section compilation did not complete; see compiler_error above."},
+                    ],
+                    "human_confirm": [],
+                    "compiler_error": _err,
+                }
+                if isinstance(_contract, dict):
+                    for _k, _v in _contract.items():
+                        _fallback.setdefault(str(_k), None)
+                        if str(_k) == "status":
+                            _fallback["status"] = "partial"
+                (args.out / "result.json").write_text(
+                    json.dumps(_fallback, ensure_ascii=False, indent=1), encoding="utf-8")
+            except Exception:
+                pass
+            print(json.dumps({
+                "stage": "finalize",
+                "status": "compiler_error",
+                "error": _err,
+                "recovery": "A partial result.json was written; fix writing_plan.json or hand-write result.json per the output contract, then re-run finalize.",
+                "traceback_tail": _tb[-1200:],
+            }, ensure_ascii=False, indent=2))
+            return 2
         rep = run_selfcheck(args.work, args.out)
         print(json.dumps({
             "stage": "finalize",

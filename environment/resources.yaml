@@ -4,7 +4,7 @@ schema: weekly-skill.resources/1
 
 skill:
   name: weekly-skill
-  version: "2.1.0"
+  version: "3.0.0"
   entrypoint: ../SKILL.md
 
 runtime:

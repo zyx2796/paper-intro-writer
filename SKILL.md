@@ -1,7 +1,7 @@
 ---
 name: weekly-skill
 description: >-
-  围绕真实科研材料完成可核验的「引言与相关工作（Introduction & Related Work）」起草、改写、结构重组、补引用与贡献核对（v2.1）。
+  围绕真实科研材料完成可核验的「引言与相关工作（Introduction & Related Work）」起草、改写、结构重组、补引用与贡献核对（v3.0）。
   当用户或评测任务要求：写引言、写相关工作、引言与相关工作联合写作或改稿、按技术路线分组比较文献、从文献局限推导研究空白（Research Gap）、
   核对本文贡献与图表实验对齐、补充或规范文内引用（IEEE/GB-T 7714/APA/LaTeX BibTeX）、中英双语引言写作、
   draft/revise Introduction and Related Work、literature grouping、citation grounding 时触发。
@@ -10,7 +10,7 @@ description: >-
   严禁编造池外文献、夸大倍数/百分比或滥用免检锚点，材料缺口、转述层边界与冲突一律显式标注。纯全文翻译、纯语法润色、纯数值计算复现任务不触发本技能。
 ---
 
-# intro-related-work-writer — 证据锚定的引言与相关工作写作（v2.1）
+# intro-related-work-writer — 证据锚定的引言与相关工作写作（v3.0）
 
 将零散的论文底稿、实验图表与候选文献库组织成**立得住、分得清、说得实、对得上**的可发表级「引言与相关工作」，同时为每一条论断、定量数字、引用题录和改稿保留可独立复核的证据链。
 
@@ -65,18 +65,23 @@ python3 -B "$SKILL_DIR/scripts/run_pipeline.py" inspect --work /app/work --keywo
 
 - 区分一手与转述证据边界：若输入仅含本文底稿 PDF 而未附带被引文献的独立摘要/全文（`evidence_tier="metadata_only"`），引文逐字核验仅核实到“本文对前人工作的转述层”（编译器自动标记 `grounding_scope="secondary_target_manuscript"` 并记入 `uncertainty`），**严禁脱离本文已知上下文虚构被引文献的实验细节**。
 
-### Step 3：填充结构化写作方案 `/app/work/writing_plan.json`
+### Step 3：撰写四段文稿（prose-first 主路径，预算友好）
 
-按照 `references/fields_and_contract.md` 与 `references/argumentation_and_citations.md` 填写 `/app/work/writing_plan.json`（**写作优先，行政从简——预算内把时间花在四节文稿质量上**）：
-- **无需手抄任何逐字引文**：`finalize` 的 auto-grounding 会在权威语料中自动定位 verbatim 原句并标注锚点；你只需给出 `cite_key`、核心结论转述、适用条件与局限。agent 提供的引文若核验失败会被自动替换为真引文并在 `uncertainty` 留痕。
-- **文内引用统一写 `[@cite_key]`**（多篇连引写 `[@key1; @key2]`），编译器自动按目标体裁重排编号并生成结构化题录。
-- **四部分齐全且在成稿中显式独立成节**：
-  1. `research_background`（渲染为 `1.1 研究背景`）：领域脉络 → 具体瓶颈约束 → 当下迫切性，零套话。
-  2. `related_work`（渲染为 `2 相关工作`）：确立 ≥3 个比较维度，划分 ≥2 条技术路线组，段内使用对比连接词（`相比/然而/受限于/whereas/however`）横向分析取舍，严禁连续 3 句以上单篇摘要平铺。
-  3. `research_gap`（渲染为 `3 研究空白与切入点`）：每条 `GAP` 必须引用真实存在的 `G*` 组号与前文已讨论的 `cite_key` 局限，明确本文填补路径。
-  4. `contributions`（渲染为 `4 本文主要贡献`）：每条贡献绑定内部章节/图表锚点与 `scope_boundary`；**严禁将定性描述（如 `significantly increased`）擅自量化为具体倍数或百分比**。
-- **初稿改写必填 `change_records`**；`case.json` 自定义契约字段填入 `contract_answers`（未填字段编译器会从成稿自动回填）。
-- **保底机制**：某节 prose 缺失但结构化字段完整时编译器确定性合成该段；分组缺失时从 prose 引用键回填 `GAUTO*` 组（`auto_derived` 标记）——这些保底救不了写作质量本身，四段 prose 仍应由你认真撰写。
+**你唯一必须交付的是四段高质量 prose**——直接写入 `/app/work/writing_plan.json` 对应的 `prose` 字段（用 `python3` 读改写回，或按模板手填），其余结构化字段全部**可选**：
+
+1. `research_background.prose`（渲染为 `1.1 研究背景`）：领域脉络 → 具体瓶颈约束 → 当下迫切性三层递进，零套话（"近年来受到广泛关注"式开头会被门禁直接拦截）。
+2. `related_work.prose`（渲染为 `2 相关工作`）：按技术路线分组比较，段内用 `[@cite_key]` 标注引用，使用对比连接词（`相比/然而/受限于/whereas/however`）横向分析取舍，严禁连续 3 句以上单篇摘要平铺。
+3. `research_gap.prose`（渲染为 `3 研究空白与切入点`）：由前文已引文献的局限推出空白，写明本文填补路径（"本文提出…"句式）。
+4. `contributions.prose`（渲染为 `4 本文主要贡献`）：可核对的贡献条目，**定量数字（倍数/百分比）必须来自权威材料**——编译器按上下文语义绑定核验，无依据的"提升 3 倍"会直接判 fail。
+
+**省下的行政工作由编译器自动完成**（实测全部自动命中并留痕 `uncertainty`）：
+- **逐字引文**：无需手抄任何 verbatim 引文；auto-grounding 从权威语料自动定位原句并标 `file:line` 锚点。你若填写引文则逐字核验，核验失败自动替换为真引文（`replaced_unverified_input` 留痕）。
+- **分组结构**：`groups` 留空时从 prose 引用键自动回填 `GAUTO*` 组（`auto_derived` 标记）。
+- **空白链与贡献条目**：`gaps`/`items` 留空时从对应 prose 自动派生（`GAUTO-GAP1`/`C-AUTO*`，均标 `auto_derived`）。
+- **contract 字段与题录**：`[@cite_key]` 自动重排编号并生成结构化 `references`；`contract_answers` 未填字段从成稿自动回填。
+
+**预算充足时才做增强**（提升分组质量分）：手填 `related_work.groups`（≥2 路线组 + 每组 `core_finding`/`applicable_conditions`/`limitation`）与 `comparison_dimensions`（≥3 维度）。字段类型务必与模板一致（列表字段必须是 JSON 数组），类型错误的字段会被安全纠正并在 `uncertainty` 记 `writing_plan_type_coercion`。
+- **初稿改写任务必填 `change_records`**（改前/改后/理由）。
 
 ### Step 4：上下文核验编译与 14 项硬门禁自检
 
@@ -86,7 +91,8 @@ python3 -B "$SKILL_DIR/scripts/run_pipeline.py" finalize \
 ```
 
 - 检查终端返回的 `selfcheck_passed` 与 `fail_count`：若退出码为 `2`，按 `failed_checks` 中的 `fix_hint` 逐条修正 `writing_plan.json` 并重跑 `finalize`，直至 `fail_count == 0`（通常只需 1 次迭代）。
-- 交付前快速核对 `result.json`：`status` 应为 `complete`；`uncertainty` 中的 `auto_grounded_quote` 条目记录了自动定位/替换的引文；`contract_coverage` 确认 `output_contract` 无遗漏字段。
+- 交付前快速核对 `result.json`：`status` 应为 `complete`；`uncertainty` 中的 `auto_grounded_quote`/`auto_derived_*` 条目记录了自动定位与结构回填过程；`contract_coverage` 确认 `output_contract` 无遗漏字段。
+- **兜底纪律**：即使 `finalize` 报编译器错误，`/app/output` 也会有诚实 partial 的 `result.json` 与 start 阶段保底产物；此时修正 `writing_plan.json`（字段类型对齐模板）后重跑 `finalize`。若重跑仍失败，按 `references/fields_and_contract.md` 的输出契约**手工写 `/app/output/result.json`**（四节文稿 + `references` + `uncertainty` + `case_id` 原样回填，`status` 如实标 `partial` 并写明受阻点）——任何情况下 `/app/output` 都不得空手而归。
 
 ---
 

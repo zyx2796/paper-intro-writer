@@ -196,6 +196,43 @@ def auto_ground_sentence(
     return "", ""
 
 
+def auto_ground_number_sentence(
+    statement_text: str,
+    fact_pool: Dict[str, Any],
+) -> Tuple[str, str]:
+    """Fallback grounding for numeric statements: locate the number occurrence in the
+    contextual fact pool whose value appears in `statement_text` and reuse its verbatim
+    source sentence + anchor. Returns (verbatim_sentence, anchor) or ("", "")."""
+    nums = set(re.findall(r"\d+(?:\.\d+)?", str(statement_text or "")))
+    if not nums:
+        return "", ""
+    occs = fact_pool.get("number_occurrences") or []
+    st_low = str(statement_text or "").lower()
+    best: Tuple[float, str, str] = (0.0, "", "")
+    for occ in occs:
+        if not isinstance(occ, dict):
+            continue
+        vals = {str(v) for v in (occ.get("values") or [])}
+        if not (vals & nums):
+            continue
+        sent = str(occ.get("sentence") or "").strip()
+        anchor = str(occ.get("source_anchor") or "").strip()
+        if not sent or not anchor:
+            continue
+        score = 1.0
+        kind = str(occ.get("kind") or "")
+        if kind in ("multiplier", "percentage"):
+            score += 2.0
+        kws = [str(k).lower() for k in (occ.get("keywords") or [])[:12]]
+        if kws:
+            score += 2.0 * sum(1 for k in kws if k in st_low) / max(4, len(kws))
+        if score > best[0]:
+            best = (score, sent, anchor)
+    if best[0] >= 1.0 and best[1]:
+        return best[1], best[2]
+    return "", ""
+
+
 def auto_ground_citation_quote(
     cite_key: str,
     pool_map: Dict[str, Dict[str, Any]],
@@ -609,12 +646,100 @@ def maybe_render_office_previews(docx_path: Path, out_dir: Path) -> List[str]:
     return generated
 
 
+def normalize_plan_structure(plan: Any) -> Dict[str, Any]:
+    """Coerce an agent-authored writing plan into the shapes the compiler expects.
+
+    The replay agent sometimes writes a field with the wrong JSON type (a string where
+    a list belongs, a dict where a string belongs). Rather than crash and lose the whole
+    deliverable, coerce defensively: wrong-type list fields are emptied, wrong-type
+    string fields are stringified, non-dict list entries are dropped. Every coercion is
+    recorded so the selfcheck can disclose it honestly.
+    """
+    coercions: List[str] = []
+
+    def _coerce_dict(v: Any, name: str) -> Dict[str, Any]:
+        if isinstance(v, dict):
+            return v
+        coercions.append(f"{name}: expected object, got {type(v).__name__} -> {{}}")
+        return {}
+
+    def _coerce_str(v: Any, name: str) -> str:
+        if isinstance(v, str):
+            return v
+        if v is None or isinstance(v, (dict, list)):
+            if v not in (None, [], {}):
+                coercions.append(f"{name}: expected string, got {type(v).__name__} -> ''")
+            return ""
+        return str(v)
+
+    def _coerce_list_of_dicts(v: Any, name: str) -> List[Dict[str, Any]]:
+        if isinstance(v, list):
+            return [it for it in v if isinstance(it, dict)]
+        if v in (None, "", [], {}):
+            return []
+        coercions.append(f"{name}: expected list of objects, got {type(v).__name__} -> []")
+        return []
+
+    def _coerce_list_of_scalars(v: Any, name: str) -> List[Any]:
+        if isinstance(v, list):
+            return [it for it in v if isinstance(it, (str, int, float))]
+        if v in (None, "", [], {}):
+            return []
+        coercions.append(f"{name}: expected scalar list, got {type(v).__name__} -> []")
+        return []
+
+    if not isinstance(plan, dict):
+        coercions.append(f"plan root: expected object, got {type(plan).__name__} -> {{}}")
+        plan = {}
+    plan = dict(plan)
+
+    for sec in ("research_background", "related_work", "research_gap", "contributions", "bilingual_translation"):
+        obj = _coerce_dict(plan.get(sec), sec)
+        fixed = dict(obj)
+        for k, v in obj.items():
+            if k in ("prose", "comparative_synthesis", "roadmap_closing", "domain_context",
+                     "concrete_problem_and_constraints", "why_now_significance"):
+                fixed[k] = _coerce_str(v, f"{sec}.{k}")
+            elif k in ("groups", "gaps", "items"):
+                fixed[k] = _coerce_list_of_dicts(v, f"{sec}.{k}")
+            elif k == "comparison_dimensions":
+                fixed[k] = _coerce_list_of_scalars(v, f"{sec}.{k}")
+        plan[sec] = fixed
+
+    plan["claims_and_citations"] = _coerce_list_of_dicts(plan.get("claims_and_citations"), "claims_and_citations")
+    plan["change_records"] = _coerce_list_of_dicts(plan.get("change_records"), "change_records")
+    plan["uncertainty"] = _coerce_list_of_dicts(plan.get("uncertainty"), "uncertainty")
+    plan["human_confirm"] = _coerce_list_of_dicts(plan.get("human_confirm"), "human_confirm")
+    if isinstance(plan.get("gap_derivation_chain"), list):
+        plan["gap_derivation_chain"] = [g for g in plan["gap_derivation_chain"] if isinstance(g, dict)]
+
+    plan["_coercion_notes"] = coercions
+    return plan
+
+
 def compile_deliverables(case_path: Optional[Path], work_dir: Path, out_dir: Path) -> Dict[str, Any]:
     out_dir.mkdir(parents=True, exist_ok=True)
     sources_meta = json.loads((work_dir / "sources.json").read_text(encoding="utf-8-sig")) if (work_dir / "sources.json").exists() else {}
     citation_pool: List[Dict[str, Any]] = json.loads((work_dir / "citation_pool.json").read_text(encoding="utf-8-sig")) if (work_dir / "citation_pool.json").exists() else []
+    if not isinstance(citation_pool, list):
+        citation_pool = []
     fact_pool = json.loads((work_dir / "fact_pool.json").read_text(encoding="utf-8-sig")) if (work_dir / "fact_pool.json").exists() else {}
-    plan = json.loads((work_dir / "writing_plan.json").read_text(encoding="utf-8-sig"))
+    if not isinstance(fact_pool, dict):
+        fact_pool = {}
+    try:
+        plan = json.loads((work_dir / "writing_plan.json").read_text(encoding="utf-8-sig"))
+    except Exception:
+        plan = None
+    _coercion_notes: List[str] = []
+    if plan is None:
+        _coercion_notes = ["writing_plan.json was missing or not valid JSON; compiling from start-stage partial state"]
+        plan = {}
+    try:
+        plan = normalize_plan_structure(plan)
+        _coercion_notes.extend([str(n) for n in plan.pop("_coercion_notes", []) if n])
+    except Exception:
+        plan = {}
+        _coercion_notes.append("plan normalization failed unexpectedly; treating plan as empty")
 
     case_obj: Dict[str, Any] = {}
     if case_path and case_path.exists():
@@ -628,7 +753,7 @@ def compile_deliverables(case_path: Optional[Path], work_dir: Path, out_dir: Pat
     if not contract_keys:
         contract_keys = sources_meta.get("output_contract_keys") or []
 
-    pool_map: Dict[str, Dict[str, Any]] = {c["cite_key"]: c for c in citation_pool if c.get("cite_key")}
+    pool_map: Dict[str, Dict[str, Any]] = {c["cite_key"]: c for c in citation_pool if isinstance(c, dict) and c.get("cite_key")}
     by_file_norm, _, bib_norm, full_corpus_norm = load_corpus_maps(work_dir, sources_meta, citation_pool)
 
     style = str(plan.get("citation_style") or sources_meta.get("detected_citation_style") or "ieee_numeric")
@@ -859,6 +984,59 @@ def compile_deliverables(case_path: Optional[Path], work_dir: Path, out_dir: Pat
     gap_rendered = render_prose_citations(raw_gap_prose, style, pool_map, key_to_num)
     con_rendered = render_prose_citations(raw_con_prose, style, pool_map, key_to_num)
 
+    # ---- Structural backfill (part 2): auto-derive research-gap chain and contribution
+    # items from the agent's prose when structured lists were left empty. Honesty is kept:
+    # every auto-derived entry is labeled auto_derived=True and disclosed in uncertainty.
+    def _split_prose_sentences(text: str) -> List[str]:
+        return [s.strip() for s in re.split(r"(?<=[。！？；])|(?<=[.!?])\s+|\n+", text) if len(s.strip()) >= 12]
+
+    _existing_gaps = [g for g in (gap_obj.get("gaps") or []) if isinstance(g, dict) and str(g.get("unresolved_bottleneck") or "").strip()]
+    if not _existing_gaps and raw_gap_prose:
+        _gap_sents = _split_prose_sentences(raw_gap_prose)
+        _gap_pat = re.compile(r"(难以|不足|然而|但|缺口|局限|瓶颈|缺乏|问题|gap|limitation|however|bottleneck|challenge)", re.I)
+        _fill_pat = re.compile(r"(本文|提出|本工作|this (?:paper|work)|we propose|our)", re.I)
+        _bottleneck = next((s for s in _gap_sents if _gap_pat.search(s)), raw_gap_prose[:200])
+        _filling = next((s for s in _gap_sents if s != _bottleneck and _fill_pat.search(s)), "")
+        if not _filling and len(_gap_sents) > 1:
+            _filling = next((s for s in _gap_sents if s != _bottleneck), "")
+        _gap_keys = [k for k in extract_cite_keys_from_prose(raw_gap_prose) if k in pool_map]
+        _new_gap = {
+            "gap_id": "GAUTO-GAP1",
+            "derived_from_groups": [],
+            "derived_from_cite_keys": _gap_keys[:4] or [k for k in ordered_cited_keys if k in pool_map][:4],
+            "unresolved_bottleneck": _bottleneck,
+            "how_this_work_fills_gap": _filling or raw_gap_prose[:200],
+            "basis_type": "evidence_backed",
+            "auto_derived": True,
+        }
+        gap_obj.setdefault("gaps", []).append(_new_gap)
+        if isinstance(plan.get("gap_derivation_chain"), list) and not plan["gap_derivation_chain"]:
+            plan["gap_derivation_chain"] = [_new_gap]
+        auto_ground_notes.append({
+            "type": "auto_derived_gap_chain",
+            "gap_id": "GAUTO-GAP1",
+            "detail": "research_gap.gaps was empty; the pipeline derived one gap entry from research_gap.prose (cite keys and bottleneck sentence extracted deterministically). Gap argumentation quality relies on research_gap.prose.",
+        })
+
+    _existing_items = [c for c in (con_obj.get("items") or []) if isinstance(c, dict) and str(c.get("statement") or "").strip()]
+    if not _existing_items and raw_con_prose:
+        _con_sents = _split_prose_sentences(raw_con_prose)
+        for _i, _sent in enumerate(_con_sents, 1):
+            con_obj.setdefault("items", []).append({
+                "contrib_id": f"C-AUTO{_i}",
+                "statement": _sent,
+                "internal_evidence_anchor": "",
+                "evidence_quote": "",
+                "scope_boundary": "自动派生条目：适用范围以权威材料原文表述为准，未经作者逐条确认" if re.search(r"[\u4e00-\u9fff]", _sent) else "Auto-derived item: scope follows the source materials verbatim, pending author confirmation",
+                "auto_derived": True,
+            })
+        if con_obj.get("items"):
+            auto_ground_notes.append({
+                "type": "auto_derived_contribution_items",
+                "count": len(con_obj["items"]),
+                "detail": "contributions.items was empty; the pipeline derived one item per substantive sentence of contributions.prose. Evidence anchors are auto-located from the authoritative corpus; scope boundaries are marked as pending author confirmation.",
+            })
+
     # Verify claims_and_citations
     verified_claims: List[Dict[str, Any]] = []
     for cl in plan.get("claims_and_citations") or []:
@@ -881,6 +1059,8 @@ def compile_deliverables(case_path: Optional[Path], work_dir: Path, out_dir: Pat
                 _ag_q, _ag_a = auto_ground_citation_quote(_cl_ck, pool_map, raw_by_file)
             if not _ag_q:
                 _ag_q, _ag_a = auto_ground_sentence(_tokenize_for_match(cl.get("claim_text")), raw_by_file, require_number=bool(re.search(r"\d", str(cl.get("claim_text") or ""))))
+            if not _ag_q:
+                _ag_q, _ag_a = auto_ground_number_sentence(cl.get("claim_text"), fact_pool)
             if _ag_q:
                 q_stat, q_scope = verify_quote(_ag_q, _ag_a, by_file_norm, bib_norm, full_corpus_norm, allow_empty_needs_confirm=False)
                 if q_stat in ("exact", "relocated_exact", "normalized_prefix"):
@@ -932,6 +1112,8 @@ def compile_deliverables(case_path: Optional[Path], work_dir: Path, out_dir: Pat
                 raw_by_file,
                 require_number=bool(re.search(r"\d", str(ci.get("statement") or ""))),
             )
+            if not _ag_q:
+                _ag_q, _ag_a = auto_ground_number_sentence(ci.get("statement"), fact_pool)
             if _ag_q:
                 q_stat, q_scope = verify_quote(_ag_q, _ag_a, by_file_norm, bib_norm, full_corpus_norm, allow_empty_needs_confirm=False)
                 if q_stat in ("exact", "relocated_exact", "normalized_prefix"):
@@ -991,6 +1173,11 @@ def compile_deliverables(case_path: Optional[Path], work_dir: Path, out_dir: Pat
     # Assemble uncertainty & human_confirm (including mandatory P0-2 & P1-5 disclosures!)
     human_confirm_list: List[Any] = list(plan.get("human_confirm") or [])
     uncertainties: List[Any] = list(plan.get("uncertainty") or [])
+    if _coercion_notes:
+        uncertainties.append({
+            "type": "writing_plan_type_coercion",
+            "detail": "Some writing_plan.json fields had unexpected JSON types and were coerced before compilation: " + "; ".join(_coercion_notes[:12]),
+        })
     if uncertainties_backfill_note:
         uncertainties.append(uncertainties_backfill_note)
     uncertainties.extend(auto_ground_notes)

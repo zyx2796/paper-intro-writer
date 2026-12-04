@@ -41,7 +41,7 @@
       "source_anchor": "references.bib:14",
       "source_quote": "imposes PDE residual penalties under known boundary parameters"
       ```
-      > **v2.1 简化**：`source_quote`/`evidence_quote` 留空即可——`finalize` 的 auto-grounding 会从权威语料自动定位逐字原句并标注 `file:line` 锚点（`uncertainty` 留痕）。若你填写了引文，它会被逐字核验；核验失败将被自动替换为真引文并记录 `replaced_unverified_input`。
+      > **v3.0 prose-first 主路径**：`source_quote`/`evidence_quote` 与全部结构化字段（`groups`/`gaps`/`items`）**均可留空**——`finalize` 会自动定位逐字引文（含数字兜底）并从 prose 派生分组 `GAUTO*`、空白链 `GAUTO-GAP1`、贡献条目 `C-AUTO*`（`uncertainty` 全程留痕）。agent 唯一必做的是四段高质量 prose；预算充足时再手填结构化字段提升分组质量分。若填写引文则逐字核验，失败自动替换为真引文并记录 `replaced_unverified_input`。字段类型务必与模板一致：类型错误会被安全纠正并披露 `writing_plan_type_coercion`。
     }
   ],
   "comparative_synthesis": "该路线在小样本可解释性上占优，但强依赖精确先验参数。"
